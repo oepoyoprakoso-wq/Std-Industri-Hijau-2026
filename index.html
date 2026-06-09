@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Standar Industri Hijau – Semen Portland Terintegrasi</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Segoe UI', Arial, sans-serif; background: #f0f4f8; overflow: hidden; height: 100vh; }
+#toolbar {
+  position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+  display: flex; gap: 8px; align-items: center; z-index: 100;
+  background: rgba(255,255,255,0.96); border: 1px solid #cdd6e0;
+  border-radius: 50px; padding: 7px 18px;
+  box-shadow: 0 2px 14px rgba(0,0,0,0.10);
+}
+#toolbar button {
+  background: #f0f4f8; border: 1px solid #c0ccd8; color: #2a4060;
+  border-radius: 20px; padding: 5px 14px; cursor: pointer;
+  font-size: 13px; transition: all 0.15s;
+}
+#toolbar button:hover { background: #dce7f4; color: #0d1f33; }
+#toolbar .sep { width: 1px; height: 22px; background: #c0ccd8; }
+#toolbar span { font-size: 12px; color: #7a8fa4; white-space: nowrap; }
+#hint {
+  position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%);
+  background: rgba(255,255,255,0.92); border: 1px solid #cdd6e0;
+  border-radius: 30px; padding: 5px 16px; font-size: 12px; color: #7a8fa4;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.07); z-index: 100; pointer-events: none;
+}
+svg { display: block; cursor: grab; }
+svg:active { cursor: grabbing; }
+.link { fill: none; stroke-opacity: 0.45; stroke-width: 2px; }
+.node { cursor: pointer; }
+.node:hover .node-shape { filter: brightness(0.88); }
+</style>
+</head>
+<body>
+<div id="toolbar">
+  <button id="btn-reset">⟳ Reset View</button>
+  <div class="sep"></div>
+  <button id="btn-zin">＋ Zoom</button>
+  <button id="btn-zout">－ Zoom</button>
+  <div class="sep"></div>
+  <span>Klik node untuk expand &amp; zoom otomatis</span>
+</div>
+<div id="hint">🖱 Drag geser &nbsp;|&nbsp; Scroll zoom &nbsp;|&nbsp; Klik node buka/tutup &amp; zoom ke sub-cabang</div>
+<svg id="canvas"></svg>
+<script>
+const TREE = {
+  id:"root", name:["Standar Industri Hijau","Semen Portland Terintegrasi"],
+  level:0, fill:"#5e35b1", tf:"#fff",
+  children:[
+    { id:"pt", name:["PERSYARATAN","TEKNIS"], level:1, side:"left", fill:"#1565c0", tf:"#fff",
+      children:[
+        { id:"bb", name:["1. Bahan Baku"], level:2, side:"left", fill:"#1976d2", tf:"#fff",
+          children:[
+            { id:"bb1", name:["1.1 Sumber BB"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"bb1l", name:["Sesuai ketentuan","perundang-undangan;","izin tambang &","lingkungan"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"bb2", name:["1.2 Spesifikasi BB"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"bb2l", name:["SDS + CoA atau","hasil uji laboratorium"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"bb3", name:["1.3 Penanganan BB"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"bb3l", name:["Tersedia SOP yang","dijalankan konsisten"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"bb4", name:["1.4 Rasio BB (Raw Meal)"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"bb4l", name:["Maks. 1,63 ton","raw meal/ton Clinker"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"bb5", name:["1.5 Rasio BBA"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"bb5l", name:["Raw Mill min. 1,60%","atau Cement Mill","min. 2,60%"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] }
+          ]},
+        { id:"bp", name:["2. Bahan Penolong"], level:2, side:"left", fill:"#1976d2", tf:"#fff",
+          children:[
+            { id:"bp1", name:["Tidak diatur dalam SIH"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"bp1l", name:["Hanya membantu","efisiensi/keamanan","produksi"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] }
+          ]},
+        { id:"en", name:["3. Energi"], level:2, side:"left", fill:"#1976d2", tf:"#fff",
+          children:[
+            { id:"en1", name:["3.1 Substitusi Energi"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"en1l", name:["TSR min. 1,20%","atau ESR min. 20,00%"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"en2", name:["3.2 Energi Panas Spesifik"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"en2l", name:["TSR≤10%: maks 3.463 MJ/ton","10%<TSR≤40%: 3.322+1.412x MJ/ton","TSR>40%: maks 3.887 MJ/ton"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"en3", name:["3.3 Energi Listrik Spesifik"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"en3l", name:["Maks. 92,17 kWh/ton semen"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] }
+          ]},
+        { id:"air", name:["4. Air"], level:2, side:"left", fill:"#1976d2", tf:"#fff",
+          children:[
+            { id:"air1", name:["4.1 Fresh Water Spesifik"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"air1l", name:["Maks. 0,17 m³/ton","semen ekuivalen"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] }
+          ]},
+        { id:"pp", name:["5. Proses Produksi"], level:2, side:"left", fill:"#1976d2", tf:"#fff",
+          children:[
+            { id:"pp1", name:["5.1 Kinerja OEE Kiln"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"pp1l", name:["Minimum % dari BDP","(Best Demonstrated Performance)","12 bulan terakhir"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] }
+          ]},
+        { id:"pr", name:["6. Produk"], level:2, side:"left", fill:"#1976d2", tf:"#fff",
+          children:[
+            { id:"pr1", name:["6.1 Standar Mutu Produk"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"pr1l", name:["Sesuai SNI: 3758, 0302, 8363,","8912, 7064, 9353, 2049-1","atau permintaan konsumen"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"pr2", name:["6.2 Clinker Factor"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"pr2l", name:["OPC≤20%: maks 70,54%","20%<OPC≤50%: 64,43%+(0,3057×%OPC)","OPC>50%: maks 79,72%"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] }
+          ]},
+        { id:"km", name:["7. Kemasan"], level:2, side:"left", fill:"#1976d2", tf:"#fff",
+          children:[
+            { id:"km1", name:["7.1 Material Kemasan"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"km1l", name:["100% reuseable / recycleable","/ biodegradable"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"km2", name:["7.2 Kandungan Logam Berat"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"km2l", name:["Total Pb, Cd, Hg, Cr(VI)","< 0,01% (100 mg/kg)"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"km3", name:["7.3 Waste/Reject Kemasan"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"km3l", name:["Ada upaya pengendalian;","Rasio reject maks. 0,3%"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] }
+          ]},
+        { id:"lm", name:["8. Pengelolaan Limbah"], level:2, side:"left", fill:"#1976d2", tf:"#fff",
+          children:[
+            { id:"lm1", name:["8.1 Sistem Pengolahan Air"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"lm1l", name:["IPAL mandiri/pihak ketiga;","izin & sertifikasi PPPA, POPAL"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"lm2", name:["8.2 Parameter Air Limbah"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"lm2l", name:["Memenuhi baku mutu","sesuai perundang-undangan"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"lm3", name:["8.3 Sistem Emisi Gas Buang"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"lm3l", name:["Sarana emisi berfungsi;","sertifikasi PPPU & POIPPU"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"lm4", name:["8.4 Parameter Emisi & Udara"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"lm4l", name:["Memenuhi baku mutu emisi,","udara ambien & gangguan"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"lm5", name:["8.5 Pengelolaan Limbah B3"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"lm5l", name:["Izin/Pertek B3;","sertifikasi MPLB3 & OPLB3"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"lm6", name:["8.6 Limbah Non-B3"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"lm6l", name:["Mengacu dokumen lingkungan","yang disetujui"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"lm7", name:["8.7 Pengelolaan SSSRT"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"lm7l", name:["Mengacu rencana pengelolaan","dalam dokumen lingkungan"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"lm8", name:["8.8 Daur Ulang SSSRT"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"lm8l", name:["Ada aktivitas daur ulang","dan/atau pemanfaatan SSSRT"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] }
+          ]},
+        { id:"grk", name:["9. Emisi GRK"], level:2, side:"left", fill:"#1976d2", tf:"#fff",
+          children:[
+            { id:"grk1", name:["9.1 Direct CO₂ Emissions"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"grk1l", name:["Gross atau Net CO₂;","batasan spesifik per ton","semen ekuivalen (TBD)"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] },
+            { id:"grk2", name:["9.2 Total CO₂ Emissions"], level:3, side:"left", fill:"#42a5f5", tf:"#0d2a4a",
+              children:[{ id:"grk2l", name:["Gross atau Net;","batasan spesifik per ton","semen (TBD)"], level:4, side:"left", fill:"#e3f2fd", tf:"#0d47a1" }] }
+          ]}
+      ]},
+    { id:"pm", name:["PERSYARATAN","MANAJEMEN"], level:1, side:"right", fill:"#2e7d32", tf:"#fff",
+      children:[
+        { id:"ko", name:["1. Kebijakan & Organisasi"], level:2, side:"right", fill:"#388e3c", tf:"#fff",
+          children:[
+            { id:"ko1", name:["1.1 Kebijakan Industri Hijau"], level:3, side:"right", fill:"#66bb6a", tf:"#1b3a1c",
+              children:[{ id:"ko1l", name:["Dokumen tertulis: efisiensi BB,","energi, air; penurunan GRK;","pengelolaan limbah"], level:4, side:"right", fill:"#e8f5e9", tf:"#1b5e20" }] },
+            { id:"ko2", name:["1.2 Organisasi Industri Hijau"], level:3, side:"right", fill:"#66bb6a", tf:"#1b3a1c",
+              children:[{ id:"ko2l", name:["Unit/tim dengan tugas &","wewenang; program","pelatihan SDM"], level:4, side:"right", fill:"#e8f5e9", tf:"#1b5e20" }] },
+            { id:"ko3", name:["1.3 Sosialisasi Kebijakan"], level:3, side:"right", fill:"#66bb6a", tf:"#1b3a1c",
+              children:[{ id:"ko3l", name:["Dokumentasi kegiatan","sosialisasi 12 bulan terakhir"], level:4, side:"right", fill:"#e8f5e9", tf:"#1b5e20" }] }
+          ]},
+        { id:"ps", name:["2. Perencanaan Strategis"], level:2, side:"right", fill:"#388e3c", tf:"#fff",
+          children:[
+            { id:"ps1", name:["2.1 Tujuan & Sasaran"], level:3, side:"right", fill:"#66bb6a", tf:"#1b3a1c",
+              children:[{ id:"ps1l", name:["Target terukur: efisiensi BB,","energi, air; penurunan GRK;","pengelolaan limbah"], level:4, side:"right", fill:"#e8f5e9", tf:"#1b5e20" }] },
+            { id:"ps2", name:["2.2 Renstra & Program"], level:3, side:"right", fill:"#66bb6a", tf:"#1b3a1c",
+              children:[{ id:"ps2l", name:["Dokumen renstra sesuai","tujuan; jadwal &","penanggung jawab"], level:4, side:"right", fill:"#e8f5e9", tf:"#1b5e20" }] }
+          ]},
+        { id:"pelpm", name:["3. Pelaksanaan & Pemantauan"], level:2, side:"right", fill:"#388e3c", tf:"#fff",
+          children:[
+            { id:"pelpm1", name:["3.1 Pelaksanaan Program"], level:3, side:"right", fill:"#66bb6a", tf:"#1b3a1c",
+              children:[{ id:"pelpm1l", name:["Sesuai jadwal, dilaporkan","berkala; dokumentasi","realisasi anggaran"], level:4, side:"right", fill:"#e8f5e9", tf:"#1b5e20" }] },
+            { id:"pelpm2", name:["3.2 Pemantauan Program"], level:3, side:"right", fill:"#66bb6a", tf:"#1b3a1c",
+              children:[{ id:"pelpm2l", name:["Berkala, divalidasi pimpinan;","masukan perbaikan","berkelanjutan"], level:4, side:"right", fill:"#e8f5e9", tf:"#1b5e20" }] }
+          ]},
+        { id:"at", name:["4. Audit & Tinjauan Manajemen"], level:2, side:"right", fill:"#388e3c", tf:"#fff",
+          children:[
+            { id:"at1", name:["4.1 Audit Internal"], level:3, side:"right", fill:"#66bb6a", tf:"#1b3a1c",
+              children:[{ id:"at1l", name:["Audit & tinjauan manajemen","berkala; laporan","12 bulan terakhir"], level:4, side:"right", fill:"#e8f5e9", tf:"#1b5e20" }] },
+            { id:"at2", name:["4.2 Konsistensi Pemenuhan SIH"], level:3, side:"right", fill:"#66bb6a", tf:"#1b3a1c",
+              children:[{ id:"at2l", name:["Laporan tindak lanjut","perbaikan; dokumen","ditetapkan pimpinan"], level:4, side:"right", fill:"#e8f5e9", tf:"#1b5e20" }] }
+          ]},
+        { id:"csr", name:["5. Tanggung Jawab Sosial"], level:2, side:"right", fill:"#388e3c", tf:"#fff",
+          children:[
+            { id:"csr1", name:["5.1 Peran Serta Sosial"], level:3, side:"right", fill:"#66bb6a", tf:"#1b3a1c",
+              children:[{ id:"csr1l", name:["Program CSR berkelanjutan","berkait prinsip Industri Hijau"], level:4, side:"right", fill:"#e8f5e9", tf:"#1b5e20" }] }
+          ]},
+        { id:"ket", name:["6. Ketenagakerjaan"], level:2, side:"right", fill:"#388e3c", tf:"#fff",
+          children:[
+            { id:"ket1", name:["Fasilitas & Program Kerja"], level:3, side:"right", fill:"#66bb6a", tf:"#1b3a1c",
+              children:[{ id:"ket1l", name:["Pelatihan, kesehatan, K3,","P3K, APD; Sertifikat SMK3"], level:4, side:"right", fill:"#e8f5e9", tf:"#1b5e20" }] }
+          ]}
+      ]}
+  ]
+};
+
+/* ── Layout constants ── */
+const NODE_GAP_Y = 64;   // vertical spacing between sibling nodes
+const LEVEL_GAP  = 240;  // horizontal distance per level
+const ROOT_GAP   = 110;  // extra gap from root to level-1
+
+/* node pixel sizes */
+const SZ = {
+  0: { w: 170, h: 54, r: 12 },
+  1: { w: 148, h: 46, r: 10 },
+  2: { w: 186, h: 36, r: 9  },
+  3: { w: 196, h: 30, r: 8  },
+  4: { w: 188, h: null, r: 7  }   // h computed from lines
+};
+const LH = { 0:15, 1:14, 2:13, 3:12, 4:12 };
+const FS = { 0:12,  1:11,  2:11,  3:10,  4:10  };
+const FW = { 0:"700", 1:"700", 2:"600", 3:"500", 4:"400" };
+
+let W = window.innerWidth, H = window.innerHeight;
+const svg = d3.select("#canvas").attr("width", W).attr("height", H);
+const g   = svg.append("g");
+const zoom = d3.zoom().scaleExtent([0.05, 5])
+  .on("zoom", e => g.attr("transform", e.transform));
+svg.call(zoom);
+
+/* ── State: which level-2 nodes are expanded ── */
+let expandedL2 = new Set();   // ids of expanded l2 nodes
+
+/* ── Build hierarchy with collapsed state ── */
+function prepTree(node, parent) {
+  node._parent = parent;
+  node._open = false;   // collapsed by default
+  if (node.children) node.children.forEach(c => prepTree(c, node));
+}
+prepTree(TREE, null);
+
+/* ── Compute layout positions ── */
+/* We do a simple manual layout instead of d3.tree to have full control */
+
+function computeLayout() {
+  /* For each side, collect visible nodes level by level */
+  const sides = ["left", "right"];
+  const layout = {};   // id → {x, y, node}
+
+  /* root at (0,0) */
+  layout[TREE.id] = { x: 0, y: 0, node: TREE };
+
+  sides.forEach(side => {
+    const branch = TREE.children.find(c => c.side === side);
+    if (!branch) return;
+    const sign = side === "left" ? -1 : 1;
+
+    /* level-1 node */
+    const l1x = sign * (ROOT_GAP + SZ[0].w / 2 + SZ[1].w / 2 + 20);
+    layout[branch.id] = { x: l1x, y: 0, node: branch };
+
+    /* level-2 nodes: distribute vertically */
+    const l2nodes = branch.children || [];
+    const totalL2 = l2nodes.length;
+    const l2Span = (totalL2 - 1) * NODE_GAP_Y;
+    const l2x = l1x + sign * (SZ[1].w / 2 + LEVEL_GAP);
+
+    l2nodes.forEach((n2, i) => {
+      const y2 = -l2Span / 2 + i * NODE_GAP_Y;
+      layout[n2.id] = { x: l2x, y: y2, node: n2 };
+
+      if (!n2._open) return;
+
+      /* level-3 nodes: fan out vertically from this l2 */
+      const l3nodes = n2.children || [];
+      const totalL3 = l3nodes.length;
+      const l3Gap = NODE_GAP_Y * 0.9;
+      const l3Span = (totalL3 - 1) * l3Gap;
+      const l3x = l2x + sign * (SZ[2].w / 2 + LEVEL_GAP);
+
+      l3nodes.forEach((n3, j) => {
+        const y3 = y2 - l3Span / 2 + j * l3Gap;
+        layout[n3.id] = { x: l3x, y: y3, node: n3 };
+
+        if (!n3._open) return;
+
+        /* level-4 nodes */
+        const l4nodes = n3.children || [];
+        const l4Gap = NODE_GAP_Y * 0.75;
+        const l4Span = (l4nodes.length - 1) * l4Gap;
+        const l4x = l3x + sign * (SZ[3].w / 2 + LEVEL_GAP);
+        l4nodes.forEach((n4, k) => {
+          const y4 = y3 - l4Span / 2 + k * l4Gap;
+          layout[n4.id] = { x: l4x, y: y4, node: n4 };
+        });
+      });
+    });
+  });
+
+  return layout;
+}
+
+/* ── Collect visible links ── */
+function collectLinks(layout) {
+  const links = [];
+  const ids = Object.keys(layout);
+  function parentId(node) { return node._parent ? node._parent.id : null; }
+  ids.forEach(id => {
+    if (id === TREE.id) return;
+    const node = layout[id].node;
+    const pid = parentId(node);
+    if (pid && layout[pid]) {
+      links.push({ s: layout[pid], t: layout[id], fill: node.fill });
+    }
+  });
+  return links;
+}
+
+/* ── Node height helper ── */
+function nodeH(node) {
+  const lvl = node.level;
+  if (lvl < 4) return SZ[lvl].h;
+  const lines = node.name;
+  return Math.max(lines.length * LH[4] + 14, 32);
+}
+function nodeW(node) { return SZ[node.level].w; }
+
+/* ── Draw ── */
+function render(zoomTarget) {
+  const layout = computeLayout();
+  const links  = collectLinks(layout);
+  const nodes  = Object.values(layout);
+
+  /* links */
+  g.selectAll(".link")
+    .data(links, d => d.s.node.id + "_" + d.t.node.id)
+    .join(
+      en => en.append("path").attr("class","link")
+        .attr("stroke", d => d.fill || "#aaa")
+        .attr("d", d => bezier(d.s, d.t)),
+      up => up.transition().duration(320)
+        .attr("stroke", d => d.fill || "#aaa")
+        .attr("d", d => bezier(d.s, d.t)),
+      ex => ex.transition().duration(200).style("opacity",0).remove()
+    );
+
+  /* nodes */
+  const nodeSel = g.selectAll(".node")
+    .data(nodes, d => d.node.id)
+    .join(
+      en => {
+        const ne = en.append("g").attr("class","node")
+          .attr("transform", d => `translate(${d.x},${d.y})`)
+          .style("opacity", 0)
+          .on("click", (evt, d) => handleClick(d));
+        ne.each(function(d){ buildNodeShape(d3.select(this), d.node); });
+        ne.transition().duration(300).style("opacity", 1);
+        return ne;
+      },
+      up => {
+        up.transition().duration(320).attr("transform", d => `translate(${d.x},${d.y})`);
+        up.each(function(d){
+          const el = d3.select(this);
+          el.selectAll("*").remove();
+          buildNodeShape(el, d.node);
+        });
+        return up;
+      },
+      ex => ex.transition().duration(200).style("opacity",0).remove()
+    );
+
+  /* zoom to target subtree */
+  if (zoomTarget) {
+    zoomToSubtree(zoomTarget, layout);
+  }
+}
+
+function bezier(s, t) {
+  const mx = (s.x + t.x) / 2;
+  return `M${s.x},${s.y} C${mx},${s.y} ${mx},${t.y} ${t.x},${t.y}`;
+}
+
+/* ── Build shapes ── */
+function buildNodeShape(el, node) {
+  const lvl = node.level;
+  const fill = node.fill || "#aaa";
+  const tf   = node.tf   || "#fff";
+  const side = node.side || "right";
+  const lines = node.name;
+  const w = nodeW(node);
+  const h = nodeH(node);
+  const r = SZ[lvl].r;
+  const lh = LH[lvl];
+  const fs = FS[lvl];
+  const fw = FW[lvl];
+
+  const dark = d3.color(fill) ? d3.color(fill).darker(0.55) : fill;
+
+  el.append("rect")
+    .attr("class","node-shape")
+    .attr("x", -w/2).attr("y", -h/2)
+    .attr("width", w).attr("height", h)
+    .attr("rx", r)
+    .attr("fill", fill)
+    .attr("stroke", dark)
+    .attr("stroke-width", lvl <= 1 ? 2.2 : 1.4);
+
+  const textH = lines.length * lh;
+  lines.forEach((ln, i) => {
+    el.append("text")
+      .attr("x", 0)
+      .attr("y", -textH/2 + lh*i + lh*0.5)
+      .attr("text-anchor","middle")
+      .attr("dominant-baseline","central")
+      .style("font-size", fs + "px")
+      .style("fill", tf)
+      .style("font-weight", fw)
+      .style("pointer-events","none")
+      .text(ln);
+  });
+
+  /* expand/collapse indicator for l2 nodes */
+  if (lvl === 2) {
+    const hasKids = node.children && node.children.length;
+    if (hasKids) {
+      const ix = side === "left" ? -w/2 - 16 : w/2 + 16;
+      const ic = node._open ? "−" : "+";
+      const bg = node._open ? dark : fill;
+      el.append("circle").attr("cx", ix).attr("cy", 0).attr("r", 10)
+        .attr("fill","#fff").attr("stroke", dark).attr("stroke-width", 1.5)
+        .style("pointer-events","none");
+      el.append("text").attr("x", ix).attr("y", 0)
+        .attr("text-anchor","middle").attr("dominant-baseline","central")
+        .style("font-size","14px").style("fill", fill).style("font-weight","700")
+        .style("pointer-events","none").text(ic);
+    }
+  }
+
+  /* badge for l3 collapsed */
+  if (lvl === 3) {
+    const hasKids = node.children && node.children.length;
+    if (hasKids && !node._open) {
+      const ix = side === "left" ? -w/2 - 14 : w/2 + 14;
+      el.append("circle").attr("cx", ix).attr("cy", 0).attr("r", 9)
+        .attr("fill","#fff").attr("stroke", dark).attr("stroke-width", 1.3)
+        .style("pointer-events","none");
+      el.append("text").attr("x", ix).attr("y", 0)
+        .attr("text-anchor","middle").attr("dominant-baseline","central")
+        .style("font-size","9px").style("fill", fill).style("font-weight","700")
+        .style("pointer-events","none").text("+1");
+    }
+  }
+}
+
+/* ── Click handler ── */
+function handleClick(d) {
+  const node = d.node;
+  const lvl  = node.level;
+
+  if (lvl === 2) {
+    const wasOpen = node._open;
+    /* close all other l2 on the same side */
+    const branch = TREE.children.find(c => c.side === node.side);
+    if (branch && branch.children) {
+      branch.children.forEach(n => {
+        if (n.id !== node.id) {
+          n._open = false;
+          if (n.children) n.children.forEach(n3 => { n3._open = false; });
+        }
+      });
+    }
+    node._open = !wasOpen;
+    render(node._open ? node : null);
+  } else if (lvl === 3) {
+    node._open = !node._open;
+    render(node._open ? node : null);
+  } else if (lvl === 0 || lvl === 1) {
+    autoFit();
+  }
+}
+
+/* ── Zoom to subtree ── */
+function zoomToSubtree(node, layout) {
+  const layout2 = computeLayout();
+  /* gather all descendants of this node in layout */
+  const ids = new Set();
+  function collect(n) {
+    if (layout2[n.id]) ids.add(n.id);
+    if (n.children) n.children.forEach(collect);
+  }
+  collect(node);
+  ids.add(node.id);
+  /* also include the parent for context */
+  if (node._parent && layout2[node._parent.id]) ids.add(node._parent.id);
+
+  const pts = [...ids].map(id => layout2[id]).filter(Boolean);
+  if (!pts.length) return;
+
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  const minX = Math.min(...xs) - 120;
+  const maxX = Math.max(...xs) + 120;
+  const minY = Math.min(...ys) - 60;
+  const maxY = Math.max(...ys) + 60;
+
+  const bw = maxX - minX, bh = maxY - minY;
+  const pad = 80;
+  const scale = Math.min((W - pad*2) / bw, (H - pad*2) / bh, 2.2);
+  const tx = (W - bw*scale)/2 - minX*scale;
+  const ty = (H - bh*scale)/2 - minY*scale;
+
+  svg.transition().duration(480).call(zoom.transform,
+    d3.zoomIdentity.translate(tx, ty).scale(scale));
+}
+
+/* ── Auto-fit to show root + all l2 nodes ── */
+function autoFit() {
+  const layout = computeLayout();
+  const pts = Object.values(layout);
+  if (!pts.length) return;
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  const minX = Math.min(...xs) - 110;
+  const maxX = Math.max(...xs) + 110;
+  const minY = Math.min(...ys) - 50;
+  const maxY = Math.max(...ys) + 50;
+  const bw = maxX - minX, bh = maxY - minY;
+  const pad = 80;
+  const scale = Math.min((W - pad*2)/bw, (H - pad*2)/bh, 1.6);
+  const tx = (W - bw*scale)/2 - minX*scale;
+  const ty = (H - bh*scale)/2 - minY*scale;
+  svg.transition().duration(500)
+    .call(zoom.transform, d3.zoomIdentity.translate(tx, ty).scale(scale));
+}
+
+document.getElementById("btn-reset").onclick  = () => { autoFit(); };
+document.getElementById("btn-zin").onclick     = () => svg.transition().duration(220).call(zoom.scaleBy, 1.4);
+document.getElementById("btn-zout").onclick    = () => svg.transition().duration(220).call(zoom.scaleBy, 0.72);
+window.addEventListener("resize", () => {
+  W = window.innerWidth; H = window.innerHeight;
+  svg.attr("width", W).attr("height", H);
+  autoFit();
+});
+
+/* ── Init ── */
+render();
+setTimeout(autoFit, 80);
+</script>
+</body>
+</html>
